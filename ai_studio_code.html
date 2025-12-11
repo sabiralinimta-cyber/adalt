@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>StreamHub - Real Public API</title>
+    <style>
+        /* --- CSS STYLING --- */
+        :root {
+            --bg-color: #0f0f0f;
+            --card-bg: #1e1e1e;
+            --text-main: #ffffff;
+            --text-secondary: #aaaaaa;
+            --accent: #ff0000;
+        }
+
+        body {
+            margin: 0;
+            font-family: Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-main);
+        }
+
+        /* Navbar */
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 15px 30px;
+            background-color: #202020;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.5);
+        }
+
+        .logo {
+            font-size: 24px;
+            font-weight: bold;
+            color: var(--text-main);
+        }
+        .logo span { color: var(--accent); }
+
+        .search-bar { display: flex; gap: 5px; }
+
+        .search-bar input {
+            padding: 10px;
+            width: 300px;
+            background: #121212;
+            border: 1px solid #303030;
+            color: white;
+            border-radius: 2px;
+        }
+
+        .search-bar button {
+            padding: 10px 20px;
+            background: #303030;
+            border: 1px solid #303030;
+            color: var(--text-secondary);
+            cursor: pointer;
+        }
+
+        /* API Key Input (For Demo Purposes) */
+        .api-config {
+            background: #333;
+            padding: 5px 10px;
+            border-radius: 4px;
+            font-size: 12px;
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+        .api-config input {
+            background: #111;
+            border: none;
+            color: #fff;
+            padding: 5px;
+        }
+
+        /* Main Player */
+        #active-player-container {
+            width: 100%;
+            max-width: 1000px;
+            margin: 20px auto;
+            display: none;
+        }
+
+        video {
+            width: 100%;
+            aspect-ratio: 16/9;
+            background: black;
+            border-radius: 8px;
+        }
+
+        .video-info {
+            padding: 15px 0;
+            border-bottom: 1px solid #303030;
+        }
+
+        /* Grid */
+        .container { padding: 30px; }
+        .video-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+            gap: 20px;
+        }
+
+        .video-card {
+            background-color: var(--bg-color);
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+        .video-card:hover { transform: scale(1.02); }
+
+        .thumbnail {
+            width: 100%;
+            height: 170px;
+            background-color: #333;
+            border-radius: 8px;
+            object-fit: cover;
+        }
+
+        .details { padding-top: 10px; display: flex; gap: 10px; }
+        .avatar {
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            background-color: #555;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 10px;
+            overflow: hidden;
+        }
+        .meta { display: flex; flex-direction: column; }
+        .title { font-size: 16px; font-weight: 600; margin-bottom: 5px; }
+        .channel-name { font-size: 14px; color: var(--text-secondary); }
+
+    </style>
+</head>
+<body>
+
+    <header>
+        <div class="logo">Stream<span>Hub</span></div>
+        
+        <div class="search-bar">
+            <input type="text" id="searchInput" placeholder="Search (e.g., Nature, Tech, Cars)...">
+            <button onclick="searchVideos()">Search</button>
+        </div>
+
+        <!-- Section to enter API Key so the user can test immediately -->
+        <div class="api-config">
+            <label>API Key:</label>
+            <input type="password" id="apiKeyInput" placeholder="Paste Pexels Key Here">
+            <button onclick="saveKey()">Save</button>
+        </div>
+    </header>
+
+    <div id="active-player-container">
+        <video id="main-player" controls autoplay playsinline>
+            <source src="" type="video/mp4">
+        </video>
+        <div class="video-info">
+            <h2 id="video-title">Title</h2>
+            <p id="video-author" style="color: #aaa;">Author</p>
+        </div>
+    </div>
+
+    <div class="container">
+        <h2>Trending Videos</h2>
+        <div class="video-grid" id="grid"></div>
+    </div>
+
+    <script>
+        // --- CONFIGURATION ---
+        // We try to get the key from local storage so you don't have to paste it every time
+        let API_KEY = localStorage.getItem('pexels_api_key') || '';
+        document.getElementById('apiKeyInput').value = API_KEY;
+
+        const gridElement = document.getElementById('grid');
+        const playerContainer = document.getElementById('active-player-container');
+        const videoPlayer = document.getElementById('main-player');
+        const videoTitle = document.getElementById('video-title');
+        const videoAuthor = document.getElementById('video-author');
+
+        // --- 1. FUNCTION TO FETCH VIDEOS FROM PEXELS API ---
+        async function fetchVideos(query) {
+            if(!API_KEY) {
+                alert("Please paste your Pexels API Key in the top right corner and click Save.");
+                return;
+            }
+
+            const url = `https://api.pexels.com/videos/search?query=${query}&per_page=15&orientation=landscape`;
+
+            try {
+                const response = await fetch(url, {
+                    headers: {
+                        Authorization: API_KEY
+                    }
+                });
+
+                if (!response.ok) throw new Error("Failed to fetch. Check API Key.");
+                
+                const data = await response.json();
+                renderVideos(data.videos);
+
+            } catch (error) {
+                console.error(error);
+                gridElement.innerHTML = `<p style="color:red">Error: ${error.message}</p>`;
+            }
+        }
+
+        // --- 2. RENDER THE VIDEO LIST ---
+        function renderVideos(videos) {
+            gridElement.innerHTML = "";
+            
+            videos.forEach(video => {
+                // Pexels provides multiple video files (HD, SD, etc). We find the best match.
+                // We look for a file that is approx 1280px wide (HD)
+                const videoFile = video.video_files.find(f => f.width >= 1280) || video.video_files[0];
+                
+                const card = document.createElement('div');
+                card.classList.add('video-card');
+                
+                // We attach the video URL to the card click event
+                card.onclick = () => playVideo(videoFile.link, video.user.name, video.duration);
+
+                card.innerHTML = `
+                    <div style="position: relative;">
+                        <img src="${video.image}" class="thumbnail" alt="Thumb">
+                        <span style="position:absolute; bottom:8px; right:8px; background:rgba(0,0,0,0.8); padding:3px 6px; font-size:12px; border-radius:4px;">
+                            ${video.duration}s
+                        </span>
+                    </div>
+                    <div class="details">
+                        <div class="avatar">${video.user.name.charAt(0)}</div>
+                        <div class="meta">
+                            <div class="title">Video by ${video.user.name}</div>
+                            <div class="channel-name">${video.user.name}</div>
+                            <div class="channel-name" style="font-size:12px; margin-top:5px;">Pexels ID: ${video.id}</div>
+                        </div>
+                    </div>
+                `;
+                gridElement.appendChild(card);
+            });
+        }
+
+        // --- 3. PLAYER LOGIC ---
+        function playVideo(url, author, duration) {
+            playerContainer.style.display = "block";
+            videoPlayer.src = url;
+            videoPlayer.play();
+            videoTitle.innerText = `Stock Video by ${author}`;
+            videoAuthor.innerText = `Duration: ${duration} seconds`;
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        // --- 4. SEARCH & UTILS ---
+        function searchVideos() {
+            const query = document.getElementById('searchInput').value;
+            fetchVideos(query || 'nature'); // Default to nature if empty
+        }
+
+        function saveKey() {
+            const key = document.getElementById('apiKeyInput').value;
+            localStorage.setItem('pexels_api_key', key);
+            API_KEY = key;
+            alert("Key Saved! Fetching videos...");
+            fetchVideos('nature');
+        }
+
+        // Initial Load
+        if(API_KEY) {
+            fetchVideos('technology');
+        } else {
+            // If no key, show a placeholder message
+            gridElement.innerHTML = "<p>Please enter a Pexels API Key to load videos.</p>";
+        }
+
+    </script>
+</body>
+</html>
